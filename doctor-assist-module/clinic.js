@@ -17,7 +17,7 @@ function render(){
   const search=$('#search').value.trim().toLowerCase();
   const rows=patients.filter(p=>`${p.name||''} ${p.patientId||''}`.toLowerCase().includes(search));
   $('#count').textContent=patients.length;
-  $('#patients').innerHTML=rows.map((p,i)=>`<article class="patient-row"><span class="row-number">${i+1}</span><div class="patient-identity"><strong>${escapeHtml(p.name||'Unnamed patient')}, ${escapeHtml(p.age||'-')}/${escapeHtml(p.sex||'-')}</strong><small>ID: ${escapeHtml(p.patientId||'Missing ID')}</small></div><button class="primary" type="button" data-assist="${escapeHtml(p.id)}" ${opening||selectedPatient||!online||!loaded?'disabled':''}>Doctor Assist</button></article>`).join('');
+  $('#patients').innerHTML=rows.map((p,i)=>`<article class="patient-row"><span class="row-number">${i+1}</span><div class="patient-identity"><strong>${escapeHtml(p.name||'Unnamed patient')}</strong></div><span class="patient-demographics">${escapeHtml(p.age||'-')} <span>/</span> ${escapeHtml(p.sex||'-')}</span><span class="patient-id"><span class="mobile-id-label">ID: </span>${escapeHtml(p.patientId||'Missing ID')}</span><button class="primary" type="button" data-assist="${escapeHtml(p.id)}" aria-label="Doctor Assist for ${escapeHtml(p.name||'Unnamed patient')}" ${opening||selectedPatient||!online||!loaded?'disabled':''}>Doctor Assist</button></article>`).join('');
   if(loaded&&!rows.length)$('#patients').textContent=search?'No matching patients.':'No patients for this date.';
   for(const id of ['date','previousDay','nextDay','logout','authorize'])$('#'+id).disabled=!!selectedPatient||opening;
 }
