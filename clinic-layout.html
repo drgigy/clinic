@@ -583,6 +583,14 @@
         body.print-medical.print-prescription .medical-signature b,
         body.print-medical.print-prescription h1 { font-weight: 900 !important; }
         body.print-medical .medical-disclaimer { break-inside: avoid; }
+        body.print-doc-assist { background: #fff; }
+        body.print-medical.print-doc-assist .medical-print-content { width: 100%; max-width: none; min-height: 0; padding: 16mm; background: #fff; font: 14px/1.5 Arial, sans-serif; }
+        body.print-doc-assist .doc-assist-print h1 { font-size: 22px; margin-bottom: 8px; }
+        body.print-doc-assist .doc-assist-print .summary-date { margin-bottom: 16px; }
+        body.print-doc-assist .doc-assist-print .summary-demographics { margin-bottom: 22px; }
+        body.print-doc-assist .assistant-note-body h3 { font-size: 14px; font-weight: 700; margin-bottom: 4px; break-after: avoid; }
+        body.print-doc-assist .assistant-note-body > section { margin-top: 18px; }
+        body.print-doc-assist .assistant-note-body > section:first-child { margin-top: 0; }
       }
       @media (max-width: 1200px) {
         .compact-nav { grid-template-columns: 1fr; align-items: stretch; }
@@ -5437,6 +5445,42 @@ ${bulletList(advice, "No clear saved information.")}`;
         document.body.classList.add("print-medical", "print-prescription");
         window.print();
       }
+      function printDoctorAssistForPatient(patientId) {
+        const patient = patients.find((item) => item.id === patientId);
+        if (!patient) return;
+        const record = latestDocumentRecordForPatient(patient, "assistant");
+        if (!record) {
+          alert(`No Doctor Assist note found for ${patient.name} on ${dateLabel(selectedDate)}.`);
+          return;
+        }
+        const raw = record.docs?.visit || record.noteHtml || (record.note ? plainTextToHtml(record.note) : "");
+        const container = document.createElement("div");
+        container.innerHTML = formattedAssistantNoteHtml(raw);
+        // Print-only cleanup of legacy placeholders; never modify the saved record.
+        for (const section of container.querySelectorAll("section")) {
+          const body = section.querySelector("p");
+          const lines = htmlToPlainText(body.innerHTML).split("\n").filter((line) =>
+            !/^\s*(?:Name|Age|Sex|Mobile(?: number)?|UHID|ID):/i.test(line) &&
+            !/^\s*Patient(?:-reported history collected by Doctor Assist(?:ant)?; awaiting clinician review\.|\s*(?:\/|or)\s*caregiver[- ]reported history[;,]?\s*(?:for )?clinician review\.)\s*$/i.test(line)
+          ).map((line) => line.split(";").filter((part) => !/^\s*(?:[^:;]+:\s*)?Not asked[.!]?\s*$/i.test(part)).join(";").trim()).filter(Boolean);
+          if (!lines.length) { section.remove(); continue; }
+          body.innerHTML = lines.map(escapeHtml).join("<br>");
+        }
+        if (!container.textContent.trim()) { alert("This Doctor Assist entry has no printable content."); return; }
+        const printContent = $("#medicalPrintContent");
+        printContent.classList.remove("smart-print-content");
+        printContent.innerHTML = `<article class="doc-assist-print">
+          <h1>Neurology Pre-consultation Summary</h1>
+          <div class="summary-date">${escapeHtml(dateTimeLabel(recordTimestamp(record)))}</div>
+          <div class="summary-demographics"><strong>Name:</strong> ${escapeHtml(patient.name)}<br>
+            <strong>Age:</strong> ${escapeHtml(patient.age || "-")} &nbsp; <strong>Sex:</strong> ${escapeHtml(patient.sex || "-")}<br>
+            <strong>ID:</strong> ${escapeHtml(patientDisplayId(patient))} &nbsp; <strong>Mobile:</strong> ${escapeHtml(patient.mobile || "-")}</div>
+          ${container.innerHTML}</article>`;
+        pendingPrintQueueItem = null;
+        document.body.classList.remove("print-accounts", "print-prescription", "print-smart-chart");
+        document.body.classList.add("print-medical", "print-doc-assist");
+        window.print();
+      }
       function latestDocumentRecordForPatient(patient, kind) {
         return patientMedicalRecords(patient)
           .filter((record) => (record.recordKind || "visit") === kind && String(record.date || recordTimestamp(record).slice(0, 10)) === selectedDate)
@@ -6227,7 +6271,7 @@ ${bulletList(advice, "No clear saved information.")}`;
             <div class="consult-head"><div class="consult-title"><b>${afterPatientLine(p)}</b></div><div class="consult-details">${p.diagnosis} · ${p.visitType} · ${p.mode}</div></div>
             <div class="post-consult-block">
               <div class="post-consult-left">
-                <div class="attendance-actions patient-row-actions"><button class="choice ${p.attendance === "Came" ? "came" : ""}" data-attendance="${p.id}:Came" type="button">Came</button><button class="choice ${p.attendance === "No show" ? "noshow" : ""}" data-attendance="${p.id}:No show" type="button">No show</button><button class="secondary medical-record-btn" data-medical-record="${p.id}" type="button">Medical Record</button><button class="secondary" data-edit-patient="${p.id}" type="button">Edit</button></div>
+                <div class="attendance-actions patient-row-actions"><button class="choice ${p.attendance === "Came" ? "came" : ""}" data-attendance="${p.id}:Came" type="button">Came</button><button class="choice ${p.attendance === "No show" ? "noshow" : ""}" data-attendance="${p.id}:No show" type="button">No show</button><button class="secondary medical-record-btn" data-medical-record="${p.id}" type="button">Medical Record</button><button class="secondary" data-edit-patient="${p.id}" type="button">Edit</button><button class="secondary" data-print-doc-assist="${p.id}" type="button" title="Print the latest Doctor Assist note for this day">Print Doc Assist</button></div>
                 <div class="test-options">${tests.map((test) => `<label class="test-check"><input type="checkbox" data-test="${p.id}:${test}" ${p.tests?.includes(test) ? "checked" : ""} />${test}</label>`).join("")}</div>
               </div>
               <div class="payment-group">
@@ -7285,6 +7329,7 @@ ${bulletList(advice, "No clear saved information.")}`;
         if (button.dataset.followup) { followupFilter = button.dataset.followup; $$("[data-followup]").forEach((item) => item.classList.toggle("active", item === button)); renderFollowupList(); }
         if (button.dataset.delete) { const id = button.dataset.delete; patients = patients.filter((p) => p.id !== id); deletePatientFromCloud(id); save(); render(); }
         if (button.dataset.editPatient) openEditPatientModal(button.dataset.editPatient);
+        if (button.dataset.printDocAssist) printDoctorAssistForPatient(button.dataset.printDocAssist);
         if (button.dataset.followupDelete) updatePatient(button.dataset.followupDelete, { followupRemoved: true });
         if (button.dataset.attendance) { const [id, attendance] = button.dataset.attendance.split(":"); updatePatient(id, { attendance }); }
         if (button.dataset.callbackOpen) { openCallbackId = openCallbackId === button.dataset.callbackOpen ? "" : button.dataset.callbackOpen; renderFollowupList(); }
@@ -7428,7 +7473,7 @@ ${bulletList(advice, "No clear saved information.")}`;
         if (button.id === "nextDateBtn") shiftSelectedDate(1);
       });
       window.addEventListener("afterprint", async () => {
-        document.body.classList.remove("print-accounts", "print-medical", "print-prescription", "print-smart-chart");
+        document.body.classList.remove("print-accounts", "print-medical", "print-prescription", "print-smart-chart", "print-doc-assist");
         if (pendingPrintQueueItem) {
           const item = pendingPrintQueueItem;
           pendingPrintQueueItem = null;
