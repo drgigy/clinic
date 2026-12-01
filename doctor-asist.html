@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="referrer" content="same-origin">
+  <title>Doctor Assist | Neuro Clinic</title>
+  <link rel="stylesheet" href="./doctor-assist-module/doctor-assist.css">
+  <link rel="stylesheet" href="./doctor-assist-module/clinic.css">
+</head>
+<body>
+  <section id="login" class="login" hidden>
+    <form id="loginForm">
+      <h1>Doctor Assist</h1>
+      <label>Email<input id="email" type="email" autocomplete="username" required></label>
+      <label>Password<input id="password" type="password" autocomplete="current-password" required></label>
+      <button type="submit" class="primary">Sign in</button>
+      <p id="loginError" role="alert"></p>
+    </form>
+  </section>
+  <div id="app" hidden>
+    <header class="clinic-header">
+      <h1 id="clinicName">Dr Gigy's Neuro Clinic</h1>
+      <nav aria-label="Page"><button class="primary current" type="button" aria-current="page">Doctor Assist</button></nav>
+      <div class="date-nav">
+        <button id="previousDay" class="icon-button" title="Previous day" aria-label="Previous day" type="button">‹</button>
+        <label class="date-label"><span id="dateLabel"></span><input id="date" type="date" aria-label="Clinic date"></label>
+        <button id="nextDay" class="icon-button" title="Next day" aria-label="Next day" type="button">›</button>
+      </div>
+      <details id="homeMenu"><summary>Home</summary><div class="menu"><a href="./index.html">Clinic</a><button id="authorize" type="button">Authorize Gemini</button><button id="logout" type="button">Sign out</button></div></details>
+    </header>
+    <main>
+      <div class="list-heading"><h2>Patients <span id="count">0</span></h2><input id="search" type="search" placeholder="Search name or ID" aria-label="Search patients"></div>
+      <p id="status" role="status" aria-live="polite">Loading patients…</p>
+      <div id="patients" class="patient-list"></div>
+    </main>
+  </div>
+  <dialog id="keyDialog"><form id="keyForm"><h2>Gemini authorization</h2><label>API key<input id="apiKey" type="password" autocomplete="off" required></label><div class="dialog-actions"><button id="cancelKey" type="button">Cancel</button><button class="primary" type="submit">Save</button></div></form></dialog>
+  <p id="bootStatus" role="status">Connecting to clinic…</p>
+  <script type="module" src="./doctor-assist-module/clinic.js"></script>
+</body>
+</html>
