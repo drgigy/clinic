@@ -58,6 +58,8 @@ const root=path.resolve(__dirname,'../..');
     assert.equal(await page.locator('[data-assist="testB"]').isDisabled(),true);
     await page.locator('[data-action="retry"]').click();await page.locator('dialog.doctor-assist').waitFor({state:'hidden'});assert.equal(commits,1);assert.equal(notes.length,2);assert.equal(notes[1].patientId,patientId);
     assert.match(await page.locator('#status').textContent(),/Assistant Note saved/);
+    assert.equal(await page.locator('.clinic-header #status').count(),1);
+    assert.equal(await page.locator('main #status').count(),0);
     assert.equal(await page.locator('[data-assist="testB"]').isDisabled(),false);
     await page.setViewportSize({width:390,height:844});await page.screenshot({path:'/private/tmp/clinic-doctor-assist-qa/mobile-list.png'});
     assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
