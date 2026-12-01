@@ -56,6 +56,16 @@ reordered.message({serverContent:{inputTranscription:{text:'Fictional patient'}}
 reordered.message({toolCall:{functionCalls:[{id:'duplicate-before-reply',name:'update_interview',args:{answerComplete:true,updates:[]}}]}});
 assert.equal(reordered.checklist.pending,'account','a late ASR event while awaiting the reply does not skip age');
 reordered.release();
+// A native audio reply arriving before its tool must not erase the answer.
+const audioFirst=new DoctorAssistVoice({apiKey:'qa-only',language:'malayalam',loadSDK:async()=>({GoogleGenAI:FakeAI})});await audioFirst.start();
+audioFirst.message({serverContent:{turnComplete:true}});await settle();
+audioFirst.message({serverContent:{inputTranscription:{text:'Synthetic name and age'}}});
+audioFirst.message(audioMessage);
+audioFirst.message({toolCall:{functionCalls:[{id:'audio-before-tool',name:'update_interview',args:{answerComplete:true,updates:[{id:'name',status:'answered',value:'Example'},{id:'age',status:'answered',value:'42'}]}}]}});
+assert.equal(audioFirst.checklist.pending,'account','audio-before-tool preserves the completed answer');
+audioFirst.message({toolCall:{functionCalls:[{id:'duplicate-audio-tool',name:'update_interview',args:{answerComplete:true,updates:[]}}]}});
+assert.equal(audioFirst.checklist.pending,'account','consumed answer cannot advance twice');
+audioFirst.release();
 // Pause excludes new microphone audio, suspends playback and defers checklist changes.
 const pausedVoice=new DoctorAssistVoice({apiKey:'qa-only',language:'malayalam',loadSDK:async()=>({GoogleGenAI:FakeAI})});await pausedVoice.start();
 pausedVoice.message({serverContent:{turnComplete:true}});await settle();

@@ -8,13 +8,13 @@ const {createDoctorAssist}=await import('../doctor-assist.js');
 const blank=makeVisitNote({hasPatientInformation:true,patientName:'QA Patient',patientAge:'42',presentingComplaint:'Headache for 3 days',referral:'Dr Example',ideas:'Worried about migraine',expectations:'Understand the cause',concerns:'Missing work',examinationFindings:'Normal',provisionalDiagnosis:'Migraine',prescription:'Drug'});
 const expected=['Name','Age','Presenting complaints','History of presenting illness','Past medical or surgical history','Allergies','Family history','Personal history','Review of investigation','Current medication','Ideas, expectations, and concerns'];
 const headings=text=>text.split('\n').filter(line=>/^[^:]+:/.test(line)&&!line.startsWith('Referral:')&&!line.startsWith('Ideas:')).map(line=>line.split(':')[0]);
-assert.deepEqual(headings(blank.transcription),expected);
+assert.deepEqual(headings(blank.transcription),['Presenting complaints','History of presenting illness','Ideas, expectations, and concerns']);
 assert.deepEqual(headings(NEW_VISIT_NOTE_TEMPLATE),expected);
 assert.deepEqual(VISIT_NOTE_HEADINGS,expected);
 assert.doesNotMatch(blank.transcription,/^(Diagnosis|Examination Findings|Prescription|UHID|Sex|Treatment Plan):/m);
 assert.match(blank.transcription,/Ideas, expectations, and concerns:\nIdeas: Worried about migraine; Expectations: Understand the cause; Concerns: Missing work/);
 assert.match(blank.transcription,/History of presenting illness:\nReferral: Dr Example/);
-const hpi=blank.transcription.split('History of presenting illness:')[1].split('Past medical or surgical history:')[0];
+const hpi=blank.transcription.split('History of presenting illness:')[1].split('Ideas, expectations, and concerns:')[0];
 assert.doesNotMatch(hpi,/Worried about migraine|Missing work|Understand the cause/);
 for(const heading of expected)assert.ok(intakeInstruction('english').includes(heading));
 const additional='I need the doctor to know that transport home is uncertain. I have three separate questions about the appointment paperwork.';
@@ -23,6 +23,10 @@ assert.ok(extraOnly.transcription.endsWith('Note:\n'+additional),'nonmedical inf
 assert.equal(extraOnly.transcription.match(/^Note:/gm)?.length,1);
 assert.doesNotMatch(extraOnly.transcription,/^Miscellaneous(?: note)?:/im);
 for(const value of [undefined,'','  ','NIL','n/a','None'])assert.doesNotMatch(makeVisitNote({hasPatientInformation:true,patientName:'QA',additionalNote:value}).transcription,/^Note:/m);
+const concise=makeVisitNote({hasPatientInformation:true,patientName:'Example',patientAge:'59',presentingComplaint:'Headache',historyOfPresentIllness:'Five days',referral:'Not asked',allergies:'Not asked.',pastMedicalHistory:'Not asked',ideas:'Not asked',expectations:'Understand the cause',concerns:'Not asked',additionalNote:'Not asked'});
+assert.equal(concise.transcription,'Presenting complaints:\nHeadache\n\nHistory of presenting illness:\nFive days\n\nIdeas, expectations, and concerns:\nExpectations: Understand the cause');
+assert.equal(concise.patientData.name,'Example');
+assert.match(makeVisitNote({hasPatientInformation:true,allergies:'None',familyHistory:'Patient declined',personalHistory:'Patient unsure',currentMedication:'Not provided'}).transcription,/Allergies:\nNone/);
 assert.ok(NOTE_SCHEMA.required.includes('additionalNote'));
 assert.ok(NOTE_INSTRUCTION.includes('Retain ALL substantive information'));
 for(const language of ['english','malayalam','arabic','hindi','tamil']){

@@ -31,6 +31,8 @@ test('adds exactly one assistant entry; all existing patient and clinical data a
   assert.equal(h.writes,1);assert.equal(h.docs.size,before.length+1);
   for(const [key,value]of before)assert.deepEqual(h.docs.get(key),value);
   assert.doesNotMatch(record.noteHtml,/<script>/);assert.match(record.noteHtml,/&lt;script&gt;/);
+  assert.doesNotMatch(record.note,/awaiting clinician review|Patient-reported history collected/);
+  assert.equal(record.reviewStatus,'unreviewed');
 });
 test('a repeated save is read-only and never duplicates or overwrites a note',async()=>{
   const h=harness(),args={record,patient,getUser:()=>owner,fetcher:h.fetcher};

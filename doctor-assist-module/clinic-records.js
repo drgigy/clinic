@@ -14,7 +14,7 @@ export function makeClinicRecord(session, patient, note) {
   const p=freezePatient(patient), body=plain(note?.transcription);
   if (!body || body.length>150000) throw Error('The generated note is empty or too long.');
   const time=new Date(session.startedAt).toISOString();
-  const text='Patient-reported history collected by Doctor Assist; awaiting clinician review.\n\n'+body;
+  const text=body;
   const html=text.split('\n\n').map(block=>`<p>${escapeHtml(block).replace(/\n/g,'<br>')}</p>`).join('');
   return Object.freeze({id:`assistant_${session.id}`,patientAppointmentId:p.id,patientId:p.patientId,patientKey:p.patientId,name:p.name,mobile:p.mobile,
     date:new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Kolkata',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date(time)),

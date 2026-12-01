@@ -61,7 +61,9 @@ export class DoctorAssistVoice {
   }
   play(encoded){
     if(this.closed||this.ending||!this.allowSpeech)return;
-    if(!this.replyActive){this.awaitingAnswer=false;this.lastAdvancedRevision=this.patientRevision;this.answerSpeechSeconds=0;}
+    // Audio may arrive before its checklist tool call. Keep the patient's answer
+    // evidence until the tool consumes it, or that call can wrongly return listen.
+    if(!this.replyActive)this.awaitingAnswer=false;
     this.replyActive=true;clearTimeout(this.listenTimer);
     const bytes=Uint8Array.from(atob(encoded),c=>c.charCodeAt(0));const view=new DataView(bytes.buffer);const buffer=this.output.createBuffer(1,Math.floor(bytes.length/2),24000);const samples=buffer.getChannelData(0);
     for(let i=0;i<samples.length;i++)samples[i]=view.getInt16(i*2,true)/32768;
@@ -96,7 +98,8 @@ export class DoctorAssistVoice {
         const extractedAnswer=Array.isArray(args.updates)&&args.updates.some(update=>
           this.checklist.pendingFields().includes(update?.id)&&['answered','explicitly_denied','uncertain','declined','not_provided'].includes(update.status));
         const heardAnswer=this.patientRevision>this.lastAdvancedRevision||this.answerSpeechSeconds>=.12||extractedAnswer;
-        if(!result&&args.answerComplete!==false&&this.awaitingAnswer&&heardAnswer){
+        const unconsumedAnswer=this.patientRevision>this.lastAdvancedRevision||this.answerSpeechSeconds>=.12;
+        if(!result&&args.answerComplete!==false&&(this.awaitingAnswer||unconsumedAnswer)&&heardAnswer){
           if(args.skipCurrentQuestion===true)this.checklist.skip();
           result=this.checklist.next();this.lastAdvancedRevision=this.patientRevision;this.answerSpeechSeconds=0;this.awaitingAnswer=false;
         }
