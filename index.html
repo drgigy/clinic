@@ -294,6 +294,8 @@
       .assistant-note-body h3 { font-family: inherit; font-size: 1em; line-height: inherit; font-weight: 900; color: var(--ink); margin: 0; }
       .assistant-note-body p { margin: 0; }
       .assistant-note-body > section { margin-top: 1.55em; }
+      .assistant-note-body > section:first-child { margin-top: 0; }
+      .assistant-note-body > section > h3 { margin-bottom: .3em; }
       .ambient-panel { height: 100%; min-height: 0; border: 1px solid var(--line); border-radius: var(--radius); background: #fff; display: grid; place-items: center; padding: 26px; text-align: center; }
       .ambient-panel.result { display: block; padding: 0; border: 0; background: transparent; }
       .ambient-stage { display: grid; place-items: center; min-height: 0; width: min(780px, 100%); }
@@ -3552,6 +3554,7 @@ ${source}`);
       }
       function persistCurrentRecordTab() {
         if (!activeRecordId || !["single", "draft"].includes(activeRecordView)) return;
+        if (activeAmbientMode === "assistant") return;
         if (activeRecordSource === "ambient") {
           persistAmbientNote();
           if (activeRecordView === "draft") captureActiveDraft();
@@ -3693,6 +3696,20 @@ ${source}`);
         if (!source) return source;
         return plainTextToHtml(normalizeVitalsInNoteText(htmlToPlainText(source)));
       }
+      function formattedAssistantNoteHtml(value) {
+        const headings = /^(?:Presenting complaints|Chief complaints|History of present(?:ing)? illness|Past medical(?: or surgical)? history|Past surgical history|Allergies|Family history|Personal history|Review of investigations?|Current medications?|Ideas, expectations, and concerns|Note):?$/i;
+        const sections = [];
+        let current = { heading: "", lines: [] };
+        const text = htmlToPlainText(String(value || "").replace(/<\/(?:h[1-6]|section|div|li)>/gi, "\n$&"));
+        for (const line of text.split("\n")) {
+          if (headings.test(line.trim())) {
+            if (current.heading || current.lines.length) sections.push(current);
+            current = { heading: line.trim(), lines: [] };
+          } else current.lines.push(line);
+        }
+        if (current.heading || current.lines.length) sections.push(current);
+        return `<div class="assistant-note-body">${sections.map(({ heading, lines }) => `<section>${heading ? `<h3>${escapeHtml(heading)}</h3>` : ""}<p>${escapeHtml(lines.join("\n").trim()).replace(/\n/g, "<br>")}</p></section>`).join("")}</div>`;
+      }
       function cleanSummaryLine(value) {
         return String(value || "")
           .replace(/\*\*([^*]+)\*\*/g, "$1")
@@ -3787,7 +3804,7 @@ ${source}`);
       function timelineRecordBody(record) {
         const recordKind = record?.recordKind || "visit";
         const html = addOnRecordHtml(record) || record.docs?.visit || record.noteHtml || "";
-        if (recordKind === "assistant") return `<div class="assistant-note-body">${html || plainTextToHtml(record.note || "")}</div>`;
+        if (recordKind === "assistant") return formattedAssistantNoteHtml(html || plainTextToHtml(record.note || ""));
         if (["prescription", "certificate", "reply", "summary", "assistant"].includes(recordKind)) {
           return html || plainTextToHtml(record.note || "");
         }
@@ -5997,7 +6014,7 @@ ${bulletList(advice, "No clear saved information.")}`;
         const recordHasContent = hasSavedMedicalContent(record);
         if (!recordHasContent) activeRecordDocs.visit = `<div class="empty compact">Empty saved entry. No document text was saved for this record.</div>`;
         else if (activeAmbientMode === "summary") activeRecordDocs.visit = formattedTreatmentSummaryHtml(activeRecordDocs.visit);
-        else if (activeAmbientMode === "assistant") activeRecordDocs.visit = `<div class="assistant-note-body">${activeRecordDocs.visit}</div>`;
+        else if (activeAmbientMode === "assistant") activeRecordDocs.visit = formattedAssistantNoteHtml(activeRecordDocs.visit);
         else if (!["prescription", "certificate", "reply", "assistant"].includes(activeAmbientMode)) activeRecordDocs.visit = boldVisitNoteHeadingsHtml(normalizeVitalsInNoteText(activeRecordDocs.visit));
         activeRecordType = "visit";
         $("#medicalNoteText").setAttribute("contenteditable", recordHasContent && record.recordKind !== "assistant" ? "true" : "false");
