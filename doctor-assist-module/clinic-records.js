@@ -40,15 +40,13 @@ export async function appendClinicRecord({record,patient,getUser,fetcher=fetch})
   async function request(suffix,body){
     const response=await fetcher(API+suffix,{method:'POST',headers,body:JSON.stringify(body),signal:AbortSignal.timeout(25000)});
     const result=await response.json();
-    if(!response.ok){const error=Error('Clinic save was not confirmed. Retry save; existing entries will not be overwritten.');error.status=response.status;throw error;}
+    if(!response.ok){const error=Error(`Clinic save was not confirmed (${response.status}). Retry save; existing entries will not be overwritten.`);error.status=response.status;throw error;}
     return result;
   }
-  let transaction;
-  try{
-    ({transaction}=await request(':beginTransaction',{options:{readWrite:{}}}));
-    if(!transaction)throw Error('Could not start a safe save. Please retry.');
     const patientPath=`${ROOT}/patients/${p.id}`,recordPath=`${ROOT}/medicalRecords/${record.id}`;
-    const rows=await request(':batchGet',{documents:[patientPath,recordPath],transaction});
+    // Browser-authenticated optimistic transaction: verify the read version
+    // atomically with the create, without a server-only BeginTransaction call.
+    const rows=await request(':batchGet',{documents:[patientPath,recordPath]});
     const existing=rows.find(row=>row.found?.name===recordPath)?.found;
     if(existing){
       user();
@@ -59,11 +57,11 @@ export async function appendClinicRecord({record,patient,getUser,fetcher=fetch})
     if(!live)throw Error('The selected patient no longer exists. Nothing was saved.');
     const current=freezePatient({...decodeFields(live.fields),id:p.id});
     if(!sameRecord(current,p))throw Error('The patient details changed during this conversation. Nothing was saved; ask clinic staff to review.');
+    if(!live.updateTime)throw Error('Could not verify the patient version. Nothing was saved; please retry.');
     user();
-    await request(':commit',{transaction,writes:[{update:{name:recordPath,fields:encodeValue(record).mapValue.fields},currentDocument:{exists:false}}]});
-    transaction=null;
+    await request(':commit',{writes:[
+      {verify:patientPath,currentDocument:{updateTime:live.updateTime}},
+      {update:{name:recordPath,fields:encodeValue(record).mapValue.fields},currentDocument:{exists:false}}
+    ]});
     return record.id;
-  } finally {
-    if(transaction)await request(':rollback',{transaction}).catch(()=>{});
-  }
 }

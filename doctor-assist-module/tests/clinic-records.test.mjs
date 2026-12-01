@@ -14,12 +14,11 @@ function harness(){
     assert.ok(url.startsWith('https://firestore.googleapis.com/v1/'+root));
     assert.equal(options.headers.Authorization,'Bearer synthetic-token');assert.equal(options.method,'POST');
     const body=JSON.parse(options.body),ok=value=>({ok:true,json:async()=>value});
-    if(url.endsWith(':beginTransaction')){const transaction='tx'+(++id);snapshots.set(transaction,new Map([...docs].map(([k,v])=>[k,structuredClone(v)])));return ok({transaction});}
-    if(url.endsWith(':batchGet')){const snap=snapshots.get(body.transaction);const result=body.documents.map(name=>snap.has(name)?{found:{name,fields:encodeValue(snap.get(name)).mapValue.fields}}:{missing:name});afterRead();return ok(result);}
-    if(url.endsWith(':rollback'))return ok({});
-    assert.ok(url.endsWith(':commit'));assert.equal(body.writes.length,1);
-    const write=body.writes[0];assert.deepEqual(write.currentDocument,{exists:false});assert.ok(write.update.name.startsWith(root+'/medicalRecords/assistant_doctor-assist-'));assert.equal(write.delete,undefined);assert.equal(write.updateMask,undefined);
-    const old=snapshots.get(body.transaction);
+    if(url.endsWith(':beginTransaction'))return {ok:false,status:403,json:async()=>({})};
+    if(url.endsWith(':batchGet')){assert.equal(body.transaction,undefined);const version='2026-12-01T09:00:00.'+String(++id).padStart(6,'0')+'Z';const snap=new Map([...docs].map(([k,v])=>[k,structuredClone(v)]));snapshots.set(version,snap);const result=body.documents.map(name=>snap.has(name)?{found:{name,updateTime:version,fields:encodeValue(snap.get(name)).mapValue.fields}}:{missing:name});afterRead();return ok(result);}
+    assert.ok(url.endsWith(':commit'));assert.equal(body.transaction,undefined);assert.equal(body.writes.length,2);
+    const [verify,write]=body.writes;assert.equal(verify.verify,root+'/patients/'+patient.id);assert.deepEqual(Object.keys(verify).sort(),['currentDocument','verify']);assert.deepEqual(write.currentDocument,{exists:false});assert.ok(write.update.name.startsWith(root+'/medicalRecords/assistant_doctor-assist-'));assert.equal(write.delete,undefined);assert.equal(write.updateMask,undefined);
+    const old=snapshots.get(verify.currentDocument.updateTime);
     if(docs.has(write.update.name)||JSON.stringify(old.get(root+'/patients/'+patient.id))!==JSON.stringify(docs.get(root+'/patients/'+patient.id)))return {ok:false,status:409,json:async()=>({})};
     docs.set(write.update.name,decodeFields(write.update.fields));writes++;
     if(loseResponse)throw Error('Simulated connection loss after commit');return ok({writeResults:[{}]});
@@ -37,6 +36,18 @@ test('a repeated save is read-only and never duplicates or overwrites a note',as
   const h=harness(),args={record,patient,getUser:()=>owner,fetcher:h.fetcher};
   await appendClinicRecord(args);const before=structuredClone([...h.docs]);await appendClinicRecord(args);
   assert.equal(h.writes,1);assert.deepEqual([...h.docs],before);
+});
+test('missing patient version refuses to commit rather than weakening protection',async()=>{
+  const h=harness();
+  const fetcher=async(url,options)=>{
+    const response=await h.fetcher(url,options);
+    if(!url.endsWith(':batchGet'))return response;
+    const rows=await response.json();
+    for(const row of rows)if(row.found)delete row.found.updateTime;
+    return {ok:true,json:async()=>rows};
+  };
+  await assert.rejects(appendClinicRecord({record,patient,getUser:()=>owner,fetcher}),/verify the patient version/);
+  assert.equal(h.writes,0);
 });
 test('an uncertain successful commit can be retried without overwriting or duplicating',async()=>{
   const h=harness();h.loseResponse=true;const args={record,patient,getUser:()=>owner,fetcher:h.fetcher};

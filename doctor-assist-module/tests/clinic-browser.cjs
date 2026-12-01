@@ -27,10 +27,9 @@ const root=path.resolve(__dirname,'../..');
     await context.route('https://firestore.googleapis.com/**',async r=>{
       const url=r.request().url(),body=r.request().postDataJSON();assert.equal(r.request().headers().authorization,'Bearer fake');
       const base='projects/clinic-app-cccc0/databases/(default)/documents';
-      if(url.endsWith(':beginTransaction'))return r.fulfill({json:{transaction:'tx'+(++txId)}});
-      if(url.endsWith(':batchGet'))return r.fulfill({json:body.documents.map(name=>{const id=name.split('/').at(-1);const isPatient=name.includes('/patients/');const value=isPatient?patients.find(p=>p.id===id):notes.find(n=>n.id===id);return value?{found:{name,fields:encodeValue(isPatient?freezePatient(value):value).mapValue.fields}}:{missing:name};})});
-      if(url.endsWith(':rollback'))return r.fulfill({json:{}});
-      assert.ok(url.endsWith(':commit'));assert.equal(body.writes.length,1);const write=body.writes[0];assert.deepEqual(write.currentDocument,{exists:false});assert.ok(write.update.name.startsWith(base+'/medicalRecords/assistant_doctor-assist-'));
+      if(url.endsWith(':beginTransaction'))return r.fulfill({status:403,json:{error:{message:'Server transaction unavailable'}}});
+      if(url.endsWith(':batchGet'))return r.fulfill({json:body.documents.map(name=>{const id=name.split('/').at(-1);const isPatient=name.includes('/patients/');const value=isPatient?patients.find(p=>p.id===id):notes.find(n=>n.id===id);return value?{found:{name,updateTime:'2026-12-01T09:00:00Z',fields:encodeValue(isPatient?freezePatient(value):value).mapValue.fields}}:{missing:name};})});
+      assert.ok(url.endsWith(':commit'));assert.equal(body.writes.length,2);assert.ok(body.writes[0].verify.startsWith(base+'/patients/'));assert.deepEqual(body.writes[0].currentDocument,{updateTime:'2026-12-01T09:00:00Z'});const write=body.writes[1];assert.deepEqual(write.currentDocument,{exists:false});assert.ok(write.update.name.startsWith(base+'/medicalRecords/assistant_doctor-assist-'));
       if(failSave){failSave=false;return r.fulfill({status:503,json:{error:{message:'Synthetic failure'}}});}
       const note=decodeFields(write.update.fields);assert.ok(!notes.some(n=>n.id===note.id));notes.push(note);commits++;
       return r.fulfill({json:{writeResults:[{}]}});
