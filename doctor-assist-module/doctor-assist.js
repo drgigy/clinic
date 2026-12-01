@@ -14,7 +14,7 @@ const copy={
  malayalam:{connecting:'ബന്ധിപ്പിക്കുന്നു…',listening:'കേൾക്കുന്നു…',speaking:'അസിസ്റ്റന്റ് സംസാരിക്കുന്നു. സംസാരിച്ചുതീരുന്നതുവരെ കാത്തിരുന്ന ശേഷം മറുപടി പറയുക.',saving:'വിവരങ്ങൾ കുറിപ്പാക്കി സൂക്ഷിക്കുന്നു…',saved:'കുറിപ്പ് സൂക്ഷിച്ചു. അടുത്ത വ്യക്തിക്ക് തുടങ്ങാം.',retry:'വീണ്ടും സൂക്ഷിക്കുക',discard:'ഈ സംഭാഷണം ഒഴിവാക്കുക',start:'Start',stop:'Stop',close:'Home'},
  arabic:{connecting:'جارٍ الاتصال…',listening:'أستمع إليك…',speaking:'المساعد يتحدث. يرجى الانتظار حتى ينتهي ثم الرد.',saving:'جارٍ إعداد وحفظ ملاحظة الزيارة…',saved:'تم حفظ الملاحظة. جاهز للمريض التالي.',retry:'إعادة محاولة الحفظ',discard:'تجاهل هذه المحادثة',start:'Start',stop:'Stop',close:'Home'}
 };
-export function createDoctorAssist({getUser,getApiKey,generateNote,persistNote,onHome=()=>{},canOpen=()=>true,Voice=DoctorAssistVoice}){
+export function createDoctorAssist({getUser,getApiKey,generateNote,persistNote,onHome=()=>{},canOpen=()=>true,returnHomeAfterSave=false,Voice=DoctorAssistVoice}){
   const dialog=document.createElement('dialog');dialog.className='doctor-assist';dialog.setAttribute('aria-label','Doctor Assist');
   dialog.innerHTML=`<div class="da-layout"><header class="da-header"><div class="da-languages" role="group" aria-label="Reply language"><button type="button" data-language="malayalam" lang="ml">മലയാളം</button><button type="button" data-language="english">English</button><button type="button" data-language="arabic" lang="ar">العربية</button><button type="button" data-language="hindi" lang="hi">हिन्दी</button><button type="button" data-language="tamil" lang="ta">தமிழ்</button></div><time class="da-clock"><span class="da-time"></span><span class="da-date"></span></time></header><div class="da-alert" role="alert" hidden></div><div class="da-stage"><button type="button" class="da-start" aria-label="Start conversation" aria-pressed="false"><span class="da-avatar" role="img" aria-label="Doctor Assist avatar"></span><span class="da-record-label" data-doctor-assist-label>Start</span></button><button type="button" class="da-pause" data-action="pause" hidden>Pause</button><p class="da-status" role="status" aria-live="polite"></p><div class="da-recovery" hidden><button type="button" data-action="retry">Retry save</button><button type="button" data-action="discard">Discard this conversation</button></div></div><div class="da-bottom"><footer class="da-footer"><span>POWERED BY</span><span class="da-brand-pill" role="img" aria-label="WOYZ"><span class="da-brand-dot" aria-hidden="true"></span>WOYZ</span></footer><button class="da-close" type="button" aria-label="Return to home screen">Home</button></div></div>`;
   document.body.append(dialog);
@@ -52,7 +52,7 @@ export function createDoctorAssist({getUser,getApiKey,generateNote,persistNote,o
       if(!session.note)session.note=await generateNote(session.capture);
       // The account can also change during the AI request.
       await session.save({currentUid:getUser()?.uid,generate:generateNote,persist:persistNote});
-      reset();message(text().saved);if(closing)finishClose();
+      reset();message(text().saved);if(closing||returnHomeAfterSave)finishClose();
     }catch(error){
       if(error.code==='no-patient-information'){reset();message(error.message);if(closing)finishClose();return;}
       state='failed';closing=false;render();message('Not saved. '+error.message+' Retry before starting the next patient.',true);

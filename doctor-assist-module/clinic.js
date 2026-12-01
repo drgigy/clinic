@@ -36,6 +36,7 @@ function subscribe(){
 }
 const assistant=createDoctorAssist({
   getUser:()=>auth.currentUser,getApiKey:apiKey,
+  returnHomeAfterSave:true,
   canOpen:()=>!!auth.currentUser&&!!selectedPatient,
   onHome:()=>{selectedPatient=null;render();},
   generateNote:capture=>generateClinicNote(capture,apiKey()),
