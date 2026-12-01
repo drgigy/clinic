@@ -5659,7 +5659,8 @@ ${bulletList(advice, "No clear saved information.")}`;
         if (!patient) return;
         clearActiveAddOn(true);
         captureActiveDraft();
-        const rows = patientMedicalRecords(patient);
+        // Filter this view only; keep assistant entries in the sidebar and stored records.
+        const rows = patientMedicalRecords(patient).filter((record) => record.recordKind !== "assistant" && record.source !== "assistant");
         activeRecordView = "all";
         activeRecordId = "";
         activeRecordDate = "";
@@ -5683,7 +5684,7 @@ ${bulletList(advice, "No clear saved information.")}`;
               <div>${bodyHtml}</div>
             </section>
           `;
-        }).join("") : `<div class="empty">No notes yet. Click Add note.</div>`;
+        }).join("") : `<div class="empty">No notes to show in All entries.</div>`;
         $("#recordVisitDate").textContent = "All entries";
         if (draftMedicalRecord?.source === "ambient" && ["recording", "paused", "stopped", "processing"].includes(ambientState)) {
           $("#recordStatus").textContent = "";
