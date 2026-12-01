@@ -55,8 +55,8 @@
       .home-menu { position: relative; }
       .home-dropdown { position: absolute; top: calc(100% + 6px); right: 0; z-index: 25; width: 230px; display: none; gap: 6px; padding: 8px; background: #fff; border: 1px solid var(--line); border-radius: var(--radius); box-shadow: 0 14px 34px rgba(16, 32, 43, .15); }
       .home-menu.open .home-dropdown { display: grid; }
-      .home-dropdown button { justify-content: flex-start; width: 100%; background: transparent; color: #22313f; }
-      .home-dropdown button:hover, .home-dropdown button.active { background: #e8eef3; }
+      .home-dropdown button, .home-dropdown a { justify-content: flex-start; width: 100%; background: transparent; color: #22313f; }
+      .home-dropdown button:hover, .home-dropdown button.active, .home-dropdown a:hover { background: #e8eef3; }
       .compact-nav > .secondary, .home-menu > .secondary { width: auto; }
       .main-tabs { justify-self: center; display: flex; align-items: end; justify-content: center; gap: 6px; min-width: 0; }
       .main-tab { min-width: 90px; padding-left: 10px; padding-right: 10px; }
@@ -668,6 +668,7 @@
             <button class="secondary" id="homeMenuBtn" type="button" aria-expanded="false">Home <span class="home-chevron">▾</span></button>
             <nav class="home-dropdown" aria-label="Main">
               <button class="secondary active" data-scroll="today" type="button">Today</button>
+              <a class="secondary" href="./doctor-asist.html" target="_blank" rel="noopener" title="Open Doctor Assist in a new tab">Doctor Assist</a>
               <button class="secondary" type="button" id="openAddPatientNavBtn">Add Patient</button>
               <button class="secondary" data-scroll="after" type="button">After Consultation</button>
               <button class="secondary" data-scroll="followup" type="button">Follow-up List</button>
