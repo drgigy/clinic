@@ -105,7 +105,7 @@ const root=path.resolve(__dirname,'../..');
     for(let i=1;i<=2;i++){
       await page.locator('[data-patient-assist="testA"]').click();
       await page.locator('.patient-assist-link-dialog[open]').waitFor();
-      assert.equal(await page.locator('.patient-assist-link-dialog input').inputValue(),'https://neuroclinic.woyz.in/patient-assist.html#'+String(i).padStart(64,'0'));
+      assert.equal(await page.locator('.patient-assist-link-dialog input').inputValue(),'https://neuroclinic.woyz.in/p.html#'+Buffer.from(String(i).padStart(64,'0'),'hex').toString('base64url'));
       await page.locator('.patient-assist-link-dialog [data-close]').click();
     }
     await page.locator('[data-medical-record="testA"]').click();

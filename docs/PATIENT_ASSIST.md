@@ -69,3 +69,18 @@ Tests: `npm test` in `assistant-functions` and `doctor-assist-module`; browser
 regressions in `patient-assist-module/browser-test.cjs` and
 `doctor-assist-module/tests/clinic-browser.cjs`. All database tests use synthetic
 records and assert original patient and note values remain unchanged.
+
+## WhatsApp Sharing
+
+Staff now copies a compact `https://neuroclinic.woyz.in/p.html#...` link. The
+43-character base64url fragment represents exactly the same 256-bit credential
+as the original 64-character hex fragment; it does not reduce randomness or
+change the backend identity, expiry, save protection, or draft recovery.
+The short entry page expands it locally and opens the original patient page.
+Previously issued long links remain valid. No patient or link documents are
+migrated or updated by this formatting change.
+
+Both pages publish static Open Graph metadata and a generic clinic image.
+No demographics or clinical content appear in that metadata. Fragments are
+not sent in HTTP page requests, so preview fetching cannot use the credential
+or complete an interview. WhatsApp ultimately controls preview display and caching.

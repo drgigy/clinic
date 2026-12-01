@@ -1,4 +1,5 @@
 import {patientRequest} from './api.js';
+import {shortPatientLink} from './share-link.mjs';
 
 export function installPatientAssistLinks(getUser){
   let generating=false;
@@ -19,8 +20,7 @@ export function installPatientAssistLinks(getUser){
       const bearer=await user.getIdToken();
       if(getUser()?.uid!==user.uid)throw Error('The signed-in account changed. Please try again.');
       const result=await patientRequest('create',{appointmentId:button.dataset.patientAssist},{Authorization:'Bearer '+bearer});
-      if(!/^https:\/\/neuroclinic\.woyz\.in\/patient-assist\.html#[a-f0-9]{64}$/.test(result.url))throw Error('The link was not confirmed. Please try again.');
-      input.value=result.url;status.textContent='';dialog.showModal();await copy();
+      input.value=shortPatientLink(result.url);status.textContent='';dialog.showModal();await copy();
     }catch(error){alert('Could not create the Patient Assist link. '+error.message);}
     finally{generating=false;button.disabled=false;}
   });

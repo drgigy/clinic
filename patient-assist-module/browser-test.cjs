@@ -21,7 +21,9 @@ const root=path.resolve(__dirname,'..'),token='a'.repeat(64),second='b'.repeat(6
       saved.add(t);return r.fulfill({json:{saved:true}});
     });
     const page=await context.newPage();page.on('pageerror',e=>errors.push(e.message));
-    await page.goto('http://127.0.0.1:8882/patient-assist.html#'+token);await page.locator('#consentLabel:visible').waitFor();
+    const shortCode=Buffer.from(token,'hex').toString('base64url');
+    await page.goto('http://127.0.0.1:8882/p.html#'+shortCode);await page.locator('#consentLabel:visible').waitFor();
+    assert.equal(new URL(page.url()).hash,'#'+token);
     assert.equal(await page.locator('#start').isDisabled(),true);assert.match(await page.locator('#patientMeta').textContent(),/269901/);
     for(const width of [320,390,768,1440]){await page.setViewportSize({width,height:900});assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));}
     assert.equal(await page.locator('header').count(),1);assert.equal(await page.locator('footer h1').count(),0);
@@ -39,6 +41,9 @@ const root=path.resolve(__dirname,'..'),token='a'.repeat(64),second='b'.repeat(6
     await page.goto('http://127.0.0.1:8882/patient-assist.html#'+second);await page.locator('#consentLabel:visible').waitFor();await page.locator('#consent').check();await page.locator('#start').click();await page.waitForFunction(()=>document.body.dataset.state==='active');await page.locator('#start').click();await page.waitForFunction(()=>document.body.dataset.state==='completed');assert.equal(saved.size,2);
     await page.goto('http://127.0.0.1:8882/patient-assist.html#'+'c'.repeat(64));await page.waitForFunction(()=>document.body.dataset.state==='invalid');assert.match(await page.locator('#status').textContent(),/expired/);
     await page.goto('http://127.0.0.1:8882/patient-assist.html');await page.waitForFunction(()=>document.body.dataset.state==='invalid');assert.equal(await page.locator('#identity').isVisible(),false);
-    assert.deepEqual(errors,[]);console.log('PASS: private link identity, consent, default Malayalam, responsive layout, Pause/Resume, Stop, failed-save reload recovery, successful completion, fresh follow-up, expired/invalid links. Synthetic only.');
+    await page.goto('http://127.0.0.1:8882/p.html#invalid');await page.waitForFunction(()=>document.querySelector('#message').textContent.includes('incomplete'));
+    await page.goto('http://127.0.0.1:8882/p.html');assert.equal(await page.locator('meta[property="og:image"]').getAttribute('content'),'https://neuroclinic.woyz.in/patient-assist-module/share-preview.png');
+    assert.equal(await page.locator('#patientName').count(),0);
+    assert.deepEqual(errors,[]);console.log('PASS: short-link redirect, generic preview, legacy links, private link identity, consent, default Malayalam, responsive layout, Pause/Resume, Stop, failed-save reload recovery, successful completion, fresh follow-up, expired/invalid links. Synthetic only.');
   }finally{await browser?.close();await new Promise(resolve=>server.close(resolve));}
 })().catch(error=>{console.error(error);process.exitCode=1;});
