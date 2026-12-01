@@ -23,9 +23,6 @@
 #app #search { width: 230px; height: 42px; padding: 10px 14px; border-color: #dce2e6; border-radius: 6px; font-size: 14px; box-shadow: 0 1px 2px #17222b04; }
 #app #search:focus { outline: 2px solid #11776f; outline-offset: 2px; }
 #app #search::placeholder { color: #747f87; }
-#app .list-heading { margin-bottom: 20px; }
-#app .list-heading h2 { display: flex; align-items: center; gap: 10px; font-size: 18px; font-weight: 700; }
-#app #count { display: inline-grid; place-items: center; min-width: 28px; height: 25px; padding: 0 7px; margin: 0; background: #e7eded; color: #46605d; border-radius: 5px; font-size: 13px; font-weight: 600; }
 #app .patient-columns, #app .patient-row { display: grid; grid-template-columns: 44px minmax(180px, 1fr) 150px 140px 150px; align-items: center; gap: 18px; }
 #app .patient-columns { padding: 12px 20px; font-size: 12px; font-weight: 600; color: #67747e; border-bottom: 1px solid #dce2e6; }
 #app .patient-columns > :last-child { text-align: right; }
@@ -64,7 +61,6 @@
   #app .date-nav { width: 100%; }
   #app .date-label { min-width: 0; flex: 1; font-size: 14px; padding: 8px 4px; }
   #app #search { width: 100%; }
-  #app .list-heading { margin-bottom: 12px; }
   #app .patient-columns { display: none; }
   #app .patient-list { border-top: 1px solid #dce2e6; }
   #app .patient-row { grid-template-columns: minmax(0, 1fr) 122px; gap: 5px 12px; padding: 16px 12px; }

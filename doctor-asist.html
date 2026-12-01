@@ -33,7 +33,7 @@
       <details id="homeMenu"><summary>Home</summary><div class="menu"><a href="./index.html">Clinic</a><button id="authorize" type="button">Authorize Gemini</button><button id="logout" type="button">Sign out</button></div></details>
     </header>
     <main>
-      <div class="list-heading"><h2>Patient list <span id="count">0</span></h2></div>
+      <span id="count" hidden>0</span>
       <p id="status" role="status" aria-live="polite">Loading patients…</p>
       <div class="patient-columns" aria-hidden="true"><span>No.</span><span>Patient</span><span>Age / Sex</span><span>Patient ID</span><span>Consultation</span></div>
       <div id="patients" class="patient-list"></div>
