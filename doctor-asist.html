@@ -22,9 +22,6 @@
   <div id="app" hidden>
     <header class="clinic-header">
       <div class="clinic-brand"><span id="clinicName">Dr Gigy's Neuro Clinic</span><h1>Doctor Assist</h1></div>
-      <details id="homeMenu"><summary>Home</summary><div class="menu"><a href="./index.html">Clinic</a><button id="authorize" type="button">Authorize Gemini</button><button id="logout" type="button">Sign out</button></div></details>
-    </header>
-    <main>
       <div class="workspace-toolbar">
       <div class="date-nav">
         <button id="previousDay" class="icon-button" title="Previous day" aria-label="Previous day" type="button">‹</button>
@@ -33,6 +30,9 @@
       </div>
       <input id="search" type="search" placeholder="Search name or ID" aria-label="Search patients">
       </div>
+      <details id="homeMenu"><summary>Home</summary><div class="menu"><a href="./index.html">Clinic</a><button id="authorize" type="button">Authorize Gemini</button><button id="logout" type="button">Sign out</button></div></details>
+    </header>
+    <main>
       <div class="list-heading"><h2>Patient list <span id="count">0</span></h2></div>
       <p id="status" role="status" aria-live="polite">Loading patients…</p>
       <div class="patient-columns" aria-hidden="true"><span>No.</span><span>Patient</span><span>Age / Sex</span><span>Patient ID</span><span>Consultation</span></div>
