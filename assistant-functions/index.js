@@ -1,4 +1,5 @@
 import {randomBytes, createHash, timingSafeEqual} from 'node:crypto';
+export {patientAssist} from './patient-assist.js';
 import {onRequest} from 'firebase-functions/v2/https';
 import {defineSecret} from 'firebase-functions/params';
 import {initializeApp} from 'firebase-admin/app';

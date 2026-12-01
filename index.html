@@ -1215,7 +1215,9 @@
     </section>
     <div class="medical-print-content" id="medicalPrintContent"></div>
 
+    <link rel="stylesheet" href="./patient-assist-module/staff.css">
     <script type="module">
+      import { installPatientAssistLinks } from "./patient-assist-module/staff.js";
       import { initializeApp } from "https://www.gstatic.com/firebasejs/12.7.0/firebase-app.js";
       import {
         getFirestore,
@@ -1262,6 +1264,7 @@
       const firebaseApp = initializeApp(firebaseConfig);
       const db = getFirestore(firebaseApp);
       const auth = getAuth(firebaseApp);
+      installPatientAssistLinks(() => auth.currentUser);
       const patientsCollection = collection(db, "patients");
       const accountsCollection = collection(db, "accounts");
       const medicalRecordsCollection = collection(db, "medicalRecords");
@@ -2076,6 +2079,7 @@
         return `${String(Math.floor(seconds / 60)).padStart(2, "0")}:${String(seconds % 60).padStart(2, "0")}`;
       }
       function ambientModeLabel(mode = activeAmbientMode) {
+        if (mode === "patient-assist") return "Patient Assist Note";
         if (mode === "assistant") return "Assistant Note";
         if (mode === "summary") return "Smart Chart";
         if (mode === "addon") return "Add On";
@@ -3562,7 +3566,7 @@ ${source}`);
       }
       function persistCurrentRecordTab() {
         if (!activeRecordId || !["single", "draft"].includes(activeRecordView)) return;
-        if (activeAmbientMode === "assistant") return;
+        if (["assistant", "patient-assist"].includes(activeAmbientMode)) return;
         if (activeRecordSource === "ambient") {
           persistAmbientNote();
           if (activeRecordView === "draft") captureActiveDraft();
@@ -3812,7 +3816,7 @@ ${source}`);
       function timelineRecordBody(record) {
         const recordKind = record?.recordKind || "visit";
         const html = addOnRecordHtml(record) || record.docs?.visit || record.noteHtml || "";
-        if (recordKind === "assistant") return formattedAssistantNoteHtml(html || plainTextToHtml(record.note || ""));
+        if (["assistant", "patient-assist"].includes(recordKind)) return formattedAssistantNoteHtml(html || plainTextToHtml(record.note || ""));
         if (["prescription", "certificate", "reply", "summary", "assistant"].includes(recordKind)) {
           return html || plainTextToHtml(record.note || "");
         }
@@ -5423,6 +5427,8 @@ ${bulletList(advice, "No clear saved information.")}`;
       function printVisitNoteFromCurrentRecord() {
         const patient = activeRecordPatient();
         if (!patient) return;
+        const selectedPatientAssist = activeRecordView === "single" && medicalRecords.find((record) => record.id === activeRecordId && record.recordKind === "patient-assist");
+        if (selectedPatientAssist) { printDoctorAssistForPatient(patient.id, selectedPatientAssist); return; }
         let sourceHtml = "";
         let dateSource = activeRecordCreatedAt || selectedDate;
         if (["single", "draft"].includes(activeRecordView)) {
@@ -5445,10 +5451,10 @@ ${bulletList(advice, "No clear saved information.")}`;
         document.body.classList.add("print-medical", "print-prescription");
         window.print();
       }
-      function printDoctorAssistForPatient(patientId) {
+      function printDoctorAssistForPatient(patientId, selectedRecord = null) {
         const patient = patients.find((item) => item.id === patientId);
         if (!patient) return;
-        const record = latestDocumentRecordForPatient(patient, "assistant");
+        const record = selectedRecord || latestDocumentRecordForPatient(patient, "assistant");
         if (!record) {
           alert(`No Doctor Assist note found for ${patient.name} on ${dateLabel(selectedDate)}.`);
           return;
@@ -5470,7 +5476,7 @@ ${bulletList(advice, "No clear saved information.")}`;
         const printContent = $("#medicalPrintContent");
         printContent.classList.remove("smart-print-content");
         printContent.innerHTML = `<article class="doc-assist-print">
-          <h1>Neurology Pre-consultation Summary</h1>
+          <h1>${record.recordKind === "patient-assist" ? "Patient Assist Note" : "Neurology Pre-consultation Summary"}</h1>
           <div class="summary-date">${escapeHtml(dateTimeLabel(recordTimestamp(record)))}</div>
           <div class="summary-demographics"><strong>Name:</strong> ${escapeHtml(patient.name)}<br>
             <strong>Age:</strong> ${escapeHtml(patient.age || "-")} &nbsp; <strong>Sex:</strong> ${escapeHtml(patient.sex || "-")}<br>
@@ -5919,7 +5925,7 @@ ${bulletList(advice, "No clear saved information.")}`;
       async function saveActiveMedicalRecord() {
         const patient = activeRecordPatient();
         if (!patient) return false;
-        if (medicalRecords.find((record) => record.id === activeRecordId)?.recordKind === "assistant") return true;
+        if (["assistant", "patient-assist"].includes(medicalRecords.find((record) => record.id === activeRecordId)?.recordKind)) return true;
         if (activeRecordView === "all") {
           $("#recordStatus").textContent = "Open a single entry before saving.";
           return false;
@@ -6059,16 +6065,16 @@ ${bulletList(advice, "No clear saved information.")}`;
         const recordHasContent = hasSavedMedicalContent(record);
         if (!recordHasContent) activeRecordDocs.visit = `<div class="empty compact">Empty saved entry. No document text was saved for this record.</div>`;
         else if (activeAmbientMode === "summary") activeRecordDocs.visit = formattedTreatmentSummaryHtml(activeRecordDocs.visit);
-        else if (activeAmbientMode === "assistant") activeRecordDocs.visit = formattedAssistantNoteHtml(activeRecordDocs.visit);
-        else if (!["prescription", "certificate", "reply", "assistant"].includes(activeAmbientMode)) activeRecordDocs.visit = boldVisitNoteHeadingsHtml(normalizeVitalsInNoteText(activeRecordDocs.visit));
+        else if (["assistant", "patient-assist"].includes(activeAmbientMode)) activeRecordDocs.visit = formattedAssistantNoteHtml(activeRecordDocs.visit);
+        else if (!["prescription", "certificate", "reply", "assistant", "patient-assist"].includes(activeAmbientMode)) activeRecordDocs.visit = boldVisitNoteHeadingsHtml(normalizeVitalsInNoteText(activeRecordDocs.visit));
         activeRecordType = "visit";
-        $("#medicalNoteText").setAttribute("contenteditable", recordHasContent && record.recordKind !== "assistant" ? "true" : "false");
+        $("#medicalNoteText").setAttribute("contenteditable", recordHasContent && !["assistant", "patient-assist"].includes(record.recordKind) ? "true" : "false");
         $("#medicalNoteText").innerHTML = activeRecordDocs.visit;
         setAmbientButtons();
         $("#recordDeleteBtn").hidden = !record;
         $("#recordDeleteBtn").title = "Delete note";
         $("#recordDeleteBtn").setAttribute("aria-label", "Delete note");
-        setRecordSaveControls(recordHasContent && record.recordKind !== "assistant");
+        setRecordSaveControls(recordHasContent && !["assistant", "patient-assist"].includes(record.recordKind));
         $("#recordStatus").textContent = recordHasContent ? "Saved note" : "Empty saved entry";
         activeRecordDirty = false;
         $("#medicalRecordScreen").classList.add("open");
@@ -6272,7 +6278,7 @@ ${bulletList(advice, "No clear saved information.")}`;
             <div class="consult-head"><div class="consult-title"><b>${afterPatientLine(p)}</b></div><div class="consult-details">${p.diagnosis} · ${p.visitType} · ${p.mode}</div></div>
             <div class="post-consult-block">
               <div class="post-consult-left">
-                <div class="attendance-actions patient-row-actions"><button class="choice ${p.attendance === "Came" ? "came" : ""}" data-attendance="${p.id}:Came" type="button">Came</button><button class="choice ${p.attendance === "No show" ? "noshow" : ""}" data-attendance="${p.id}:No show" type="button">No show</button><button class="secondary medical-record-btn" data-medical-record="${p.id}" type="button">Medical Record</button><button class="secondary" data-edit-patient="${p.id}" type="button">Edit</button><button class="secondary" data-print-doc-assist="${p.id}" type="button" title="Print the latest Doctor Assist note for this day">Print Doc Assist</button></div>
+                <div class="attendance-actions patient-row-actions"><button class="choice ${p.attendance === "Came" ? "came" : ""}" data-attendance="${p.id}:Came" type="button">Came</button><button class="choice ${p.attendance === "No show" ? "noshow" : ""}" data-attendance="${p.id}:No show" type="button">No show</button><button class="secondary medical-record-btn" data-medical-record="${p.id}" type="button">Medical Record</button><button class="secondary" data-edit-patient="${p.id}" type="button">Edit</button><button class="secondary" data-patient-assist="${p.id}" type="button" title="Create a private Patient Assist link">Patient Assist</button><button class="secondary" data-print-doc-assist="${p.id}" type="button" title="Print the latest Doctor Assist note for this day">Print Doc Assist</button></div>
                 <div class="test-options">${tests.map((test) => `<label class="test-check"><input type="checkbox" data-test="${p.id}:${test}" ${p.tests?.includes(test) ? "checked" : ""} />${test}</label>`).join("")}</div>
               </div>
               <div class="payment-group">

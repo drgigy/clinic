@@ -29,8 +29,11 @@ export class DoctorAssistVoice {
         const bytes=new Uint8Array(pcm.buffer);let binary='';for(const byte of bytes)binary+=String.fromCharCode(byte);
         try{this.connection.sendRealtimeInput({audio:{data:btoa(binary),mimeType:`audio/pcm;rate=${this.input.sampleRate}`}});}catch{this.fail('The voice connection was interrupted. Press Stop to save the information collected.');}
       };
-      const ai=new GoogleGenAI({apiKey:this.apiKey,httpOptions:{apiVersion:'v1beta'}});
-      const connection=await ai.live.connect({model:'gemini-3.8-live',config:{responseModalities:['AUDIO'],realtimeInputConfig:{activityHandling:'NO_INTERRUPTION',automaticActivityDetection:{disabled:false,endOfSpeechSensitivity:'END_SENSITIVITY_LOW',prefixPaddingMs:300,silenceDurationMs:1500}},tools:[{functionDeclarations:[UPDATE_INTERVIEW_TOOL]}],speechConfig:{voiceConfig:{prebuiltVoiceConfig:{voiceName:'Aoede'}}},inputAudioTranscription:{},outputAudioTranscription:{},systemInstruction:intakeInstruction(this.language)},callbacks:{onmessage:m=>this.message(m),onerror:()=>this.fail('The voice connection failed. Press Stop to save what was collected.'),onclose:()=>this.fail('The voice session ended. Press Stop to save what was collected.')}});
+      // Patient links obtain a short-lived, constrained credential after microphone permission.
+      const credential=this.getConnection?await this.getConnection():null;
+      if(this.closed)return;
+      const ai=new GoogleGenAI({apiKey:credential?.token||this.apiKey,httpOptions:{apiVersion:credential?.apiVersion||'v1beta'}});
+      const connection=await ai.live.connect({model:credential?.model||'gemini-3.8-live',config:credential?.config||{responseModalities:['AUDIO'],realtimeInputConfig:{activityHandling:'NO_INTERRUPTION',automaticActivityDetection:{disabled:false,endOfSpeechSensitivity:'END_SENSITIVITY_LOW',prefixPaddingMs:300,silenceDurationMs:1500}},tools:[{functionDeclarations:[UPDATE_INTERVIEW_TOOL]}],speechConfig:{voiceConfig:{prebuiltVoiceConfig:{voiceName:'Aoede'}}},inputAudioTranscription:{},outputAudioTranscription:{},systemInstruction:intakeInstruction(this.language)},callbacks:{onmessage:m=>this.message(m),onerror:()=>this.fail('The voice connection failed. Press Stop to save what was collected.'),onclose:()=>this.fail('The voice session ended. Press Stop to save what was collected.')}});
       if(this.closed){connection.close();return;}
       this.connection=connection;
       const mimeType=['audio/webm;codecs=opus','audio/mp4','audio/webm'].find(t=>MediaRecorder.isTypeSupported(t));

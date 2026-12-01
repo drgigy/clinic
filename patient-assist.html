@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="referrer" content="no-referrer">
+  <meta name="robots" content="noindex,nofollow">
+  <title>Patient Assist | Neuro Clinic</title>
+  <link rel="stylesheet" href="./patient-assist-module/patient.css">
+</head>
+<body>
+  <header><div><span class="clinic">Dr Gigy's Neuro Clinic</span><h1>Patient Assist</h1></div><span class="private-label">Private interview</span></header>
+  <main>
+    <section id="identity" hidden aria-label="Patient details"><h2 id="patientName"></h2><p id="patientMeta"></p></section>
+    <div id="languages" role="group" aria-label="Reply language" hidden>
+      <button type="button" data-language="malayalam" lang="ml" aria-pressed="true">മലയാളം</button>
+      <button type="button" data-language="english" aria-pressed="false">English</button>
+      <button type="button" data-language="hindi" lang="hi" aria-pressed="false">हिन्दी</button>
+      <button type="button" data-language="tamil" lang="ta" aria-pressed="false">தமிழ்</button>
+      <button type="button" data-language="arabic" lang="ar" aria-pressed="false">العربية</button>
+    </div>
+    <div id="alert" role="alert" hidden></div>
+    <section class="conversation" aria-label="Patient interview">
+      <div class="avatar" role="img" aria-label="Clinic assistant"></div>
+      <label id="consentLabel" hidden><input id="consent" type="checkbox"><span id="consentText"></span></label>
+      <button id="start" type="button" disabled>Start</button>
+      <button id="pause" type="button" hidden>Pause</button>
+      <p id="status" role="status" aria-live="polite">Opening your private link...</p>
+      <button id="retry" type="button" hidden>Retry save</button>
+    </section>
+  </main>
+  <footer><p id="notice">Not an emergency service. Submitted information is for the clinic's later review.</p></footer>
+  <script type="module" src="./patient-assist-module/patient.js"></script>
+</body>
+</html>

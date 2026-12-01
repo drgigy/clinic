@@ -8,7 +8,7 @@ const root=path.resolve(__dirname,'../..');
   const patients=[{id:'testA',patientId,name:'Synthetic Patient One',age:'40',sex:'Female',date,mobile:'',visitType:'First consultation',mode:'In clinic',diagnosis:'Others',tests:[]},{id:'testB',patientId:date.slice(2,4)+'9902',name:'Synthetic Patient Two',age:'50',sex:'Male',date,mobile:'',visitType:'Review',mode:'In clinic',diagnosis:'Others',tests:[]}];
   const oldNote={id:'original-note',patientId,patientKey:patientId,date,createdAt:new Date().toISOString(),source:'ambient',recordKind:'visit',note:'History of Present Illness:\nORIGINAL DATA MUST NOT CHANGE',docs:{visit:'<strong>History of Present Illness:</strong><br>ORIGINAL DATA MUST NOT CHANGE'}};
   for(let i=3;i<=7;i++)patients.push({...patients[0],id:'test'+i,patientId:date.slice(2,4)+'990'+i,name:i===7?'Synthetic Patient With A Longer Display Name':'Synthetic Patient '+i,age:String(30+i)});
-  const notes=[structuredClone(oldNote)],baseline=JSON.stringify(patients);let commits=0,failSave=true,txId=0;
+  const notes=[structuredClone(oldNote)],baseline=JSON.stringify(patients);let commits=0,failSave=true,txId=0,linksCreated=0;
   const server=http.createServer(async(req,res)=>{try{const pathname=new URL(req.url,'http://local').pathname;const filename=path.join(root,pathname==='/'?'index.html':pathname);if(!filename.startsWith(root+path.sep))throw Error();const bytes=await fs.readFile(filename);res.setHeader('Content-Type',filename.endsWith('.html')?'text/html':filename.endsWith('.css')?'text/css':filename.endsWith('.png')?'image/png':'text/javascript');res.end(bytes);}catch{res.statusCode=404;res.end();}});
   await new Promise(resolve=>server.listen(8881,'127.0.0.1',resolve));let browser;
   try{
@@ -25,6 +25,11 @@ const root=path.resolve(__dirname,'../..');
     await context.route('**/firebase-firestore.js',r=>r.fulfill({contentType:'text/javascript',body:`export const getFirestore=()=>({});export const collection=(db,name)=>({name});export const doc=(db,name,id)=>({name,id});export const where=(field,op,value)=>({field,value});export const query=(ref,condition)=>({...ref,condition});export const orderBy=()=>null;export const getDocFromServer=async ref=>({id:ref.id,exists:()=>true,data:()=>window.__patients.find(p=>p.id===ref.id)});export const setDoc=()=>{throw Error('FORBIDDEN setDoc');};export const deleteDoc=()=>{throw Error('FORBIDDEN deleteDoc');};export const onSnapshot=(ref,callback)=>{setTimeout(()=>{if(ref.name==='settings')return callback({exists:()=>false,data:()=>({})});const rows=ref.name==='patients'?window.__patients.filter(p=>!ref.condition?.field||p[ref.condition.field]===ref.condition.value):(window.__notes||[]);callback({docs:rows.map(row=>({id:row.id,data:()=>row}))});},0);return ()=>{};};`}));
     await context.route('**/doctor-assist-live.js*',r=>r.fulfill({contentType:'text/javascript',body:`export const loadVoiceSDK=async()=>({});export class DoctorAssistVoice{constructor(options){this.options=options;}async start(){this.options.onState('listening');}async pause(){}async resume(){}async finish(){return {audio:new Blob(['synthetic audio'],{type:'audio/webm'}),transcript:'Patient: Synthetic history',interview:{}};}release(){}}`}));
     await context.route('https://generativelanguage.googleapis.com/**',r=>r.fulfill({json:{candidates:[{content:{parts:[{text:JSON.stringify({hasPatientInformation:true,patientName:'Synthetic Patient One',patientAge:'40',presentingComplaint:'Synthetic history for review'})}]},finishReason:'STOP'}]}}));
+    await context.route('https://asia-south1-clinic-app-cccc0.cloudfunctions.net/patientAssist',r=>{
+      assert.equal(r.request().headers().authorization,'Bearer fake');
+      assert.deepEqual(r.request().postDataJSON(),{action:'create',appointmentId:'testA'});
+      linksCreated++;return r.fulfill({json:{url:'https://neuroclinic.woyz.in/patient-assist.html#'+String(linksCreated).padStart(64,'0')}});
+    });
     await context.route('https://firestore.googleapis.com/**',async r=>{
       const url=r.request().url(),body=r.request().postDataJSON();assert.equal(r.request().headers().authorization,'Bearer fake');
       const base='projects/clinic-app-cccc0/databases/(default)/documents';
@@ -71,6 +76,7 @@ const root=path.resolve(__dirname,'../..');
     const legacyHtml='<p>Patient/caregiver-reported history; for clinician review.<br>Name: WRONG NAME<br>Age: 99</p><p>Presenting complaints:<br>Latest same-day summary</p><p>History of presenting illness:<br>Synthetic detailed history</p><p>Past medical or surgical history:<br>Not asked</p><p>Allergies:<br>No known allergies</p><p>Ideas, expectations, and concerns:<br>Ideas: Not asked; Expectations: Understand the problem; Concerns: Not asked</p>';
     notes.push({...notes[1],id:'latest-assistant',date,createdAt:date+'T23:59:59+05:30',note:'',noteHtml:legacyHtml,docs:{visit:legacyHtml}});
     notes.push({...notes[1],id:'other-day-assistant',date:'2000-01-01',createdAt:'2099-01-01T00:00:00Z',noteHtml:'<p>WRONG DAY</p>',docs:{visit:'<p>WRONG DAY</p>'}});
+    notes.push({...notes[1],id:'remote-patient-note',recordKind:'patient-assist',note:'Remote follow-up history',noteHtml:'<p>Presenting complaints:<br>Remote follow-up history</p>',docs:{visit:'<p>Presenting complaints:<br>Remote follow-up history</p>'}});
     const recordsBeforePrint=JSON.stringify(notes);
     await page.setViewportSize({width:1440,height:1000});await page.addInitScript(({notes})=>{window.__notes=notes;window.__authUser={uid:'synthetic-staff',getIdToken:async()=> 'fake'};localStorage.setItem('clinicSelectedDate.v1',window.__date);},{notes});
     await page.goto('http://127.0.0.1:8881/index.html');await page.locator('[data-main-tab="staff"]').first().click();await page.locator('[data-medical-record="testA"]').click();
@@ -95,6 +101,22 @@ const root=path.resolve(__dirname,'../..');
     await page.emulateMedia({media:'screen'});
     await page.evaluate(()=>document.body.classList.remove('print-medical','print-prescription'));
     await page.locator('[data-open-record="original-note"]').click();assert.match(await page.locator('#medicalNoteText').textContent(),/ORIGINAL DATA MUST NOT CHANGE/);
+    await page.locator('#recordCloseBtn').click();
+    for(let i=1;i<=2;i++){
+      await page.locator('[data-patient-assist="testA"]').click();
+      await page.locator('.patient-assist-link-dialog[open]').waitFor();
+      assert.equal(await page.locator('.patient-assist-link-dialog input').inputValue(),'https://neuroclinic.woyz.in/patient-assist.html#'+String(i).padStart(64,'0'));
+      await page.locator('.patient-assist-link-dialog [data-close]').click();
+    }
+    await page.locator('[data-medical-record="testA"]').click();
+    await page.locator('[data-open-record="remote-patient-note"]').click();
+    assert.match(await page.locator('[data-open-record="remote-patient-note"]').textContent(),/Patient Assist Note/);
+    assert.equal(await page.locator('#medicalNoteText').getAttribute('contenteditable'),'false');
+    await page.locator('#recordVisitNoteBtn').click();
+    assert.match(await page.locator('#medicalPrintContent').innerText(),/Patient Assist Note/);
+    assert.match(await page.locator('#medicalPrintContent').innerText(),/Remote follow-up history/);
+    assert.equal(await page.locator('#medicalPrintContent .medical-signature').count(),0);
+    await page.evaluate(()=>window.dispatchEvent(new Event('afterprint')));
     await page.locator('#recordCloseBtn').click();
     await page.locator('[data-print-doc-assist="testA"]').click();
     const summary=page.locator('#medicalPrintContent');const summaryText=await summary.innerText();
