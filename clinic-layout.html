@@ -538,6 +538,8 @@
         body.print-medical.print-prescription .prescription-list { display: flex; flex-direction: column; gap: 3.4mm; margin: 0 0 5mm; }
         body.print-medical.print-prescription .prescription-item { display: grid; grid-template-columns: 34px minmax(210px, .9fr) minmax(260px, 1.1fr); column-gap: 12px; padding: 4mm 0; border-bottom: 1px solid #d7e0e6; break-inside: avoid; }
         body.print-medical.print-prescription .prescription-item:first-child { padding-top: 0; }
+        body.print-medical.print-prescription .prescription-list.with-frequency .prescription-item { grid-template-columns: 24px minmax(0,.78fr) minmax(68px,auto) minmax(0,1.3fr); }
+        .prescription-frequency { font-weight: 800; font-size: 12px; white-space: nowrap; }
         body.print-medical.print-prescription .prescription-item:last-child { border-bottom: 0; }
         body.print-medical.print-prescription .prescription-number { font-weight: 900; color: #111; line-height: 1.3; }
         body.print-medical.print-prescription .prescription-medicine { font-size: 13px; font-weight: 900; line-height: 1.3; }
@@ -2103,6 +2105,7 @@ English and Malayalam instructions must express exactly the SAME dose at EACH ti
 Dictated example: Levipil 1 gram twice daily means 1 gram PER DOSE twice daily, NOT 500 mg twice daily. English: Take 1 gram twice daily. Malayalam: 1 gram വീതം ദിവസത്തിൽ 2 പ്രാവശ്യം കഴിക്കുക. Do not invent clock times or tablet counts.
 Dictated example: Tegrital 400 mg, 1 tablet morning, 1/2 tablet noon, 1 tablet night for 6 months. English: Take 1 tablet in the morning, 1/2 tablet at noon, and 1 tablet at night for 6 months. Malayalam: 6 മാസത്തേക്ക് രാവിലെ 1 ഗുളിക, ഉച്ചയ്ക്ക് 1/2 ഗുളിക, രാത്രി 1 ഗുളിക കഴിക്കുക. The noon dose MUST remain 1/2, never 1.
 SOS/as-needed does not imply a dose or tablet count. Preserve the stated dose; if none was stated, do not add one. Missing frequency or duration must remain unspecified.
+For newly prescribed medicines only, append an optional separate line after the bilingual directions: "Rx frequency: CODE". For an exclusively as-needed medicine use SOS. For fixed tablet/capsule counts explicitly dictated at named times, use morning-noon-night or, when evening is specified, morning-noon-evening-night. Use zero for unused slots and retain exact fractions. Write the English directions as individual doses, e.g. "Take 1 tablet in the morning, 1/2 tablet at noon, and 1 tablet at night"; the matching code is 1-1/2-1. Keep duration and food directions. Never infer a count from strength, assign times from frequency alone, or use one code for variable doses, tapers, mixed scheduled/PRN, interval or non-daily regimens. Omit the line when uncertain. Do not use this line in medication histories.
 Before returning, compare every medication instruction against the source and compare English and Malayalam slot by slot. Correct mismatches using ONLY the source. If a translation cannot be made reliably, omit that translation rather than output a conflicting instruction. Do not output a guessed replacement dose.`;
       }
       function ambientPrompt(patient, mode = activeAmbientMode) {
@@ -5061,6 +5064,11 @@ ${bulletList(advice, "No clear saved information.")}`;
         const adviceLines = [];
         let inAdvice = false;
         lines.forEach((line, index) => {
+          if (/^Rx frequency\s*:/i.test(line)) {
+            const item = medicineItems.at(-1);
+            if (item && !inAdvice) item.frequency = item.frequency === undefined ? line.replace(/^Rx frequency\s*:/i, "").trim() : "";
+            return;
+          }
           if (isPrescriptionAdviceHeading(line)) {
             const sameLine = line.replace(/^(advice(?:\s*\/\s*instructions)?|instruction|instructions|follow[-\s]*up)\s*:?\s*/i, "").trim();
             inAdvice = true;
@@ -5179,6 +5187,22 @@ ${bulletList(advice, "No clear saved information.")}`;
           .replace(/^use\s+/i, "Use ")
           .replace(/^apply\s+/i, "Apply ");
       }
+      function checkedRxFrequency(code, english) {
+        if (!code) return "";
+        const directions = english.trim().toLowerCase().replace(/[.]$/, "");
+        if (code === "SOS") return /^(?:take )?(?:\d+(?:\/\d+)? (?:tablets?|capsules?) )?(?:only )?(?:as needed|as required|when required|sos)$/.test(directions) ? code : "";
+        const slots = code.split("-").length === 4 ? ["morning","noon","evening","night"] : ["morning","noon","night"];
+        const values = slots.map(() => "0");
+        const doses = directions.replace(/^take /,"").replace(/(?:\s+(?:before food|after food|with food|for \d+ (?:days?|weeks?|months?|years?)))+$/,"");
+        for (const phrase of doses.split(/\s*,\s*(?:and\s+)?|\s+and\s+/)) {
+          const match = phrase.match(/^(\d+(?:\.\d+|\/[1-9]\d*)?)\s+(?:tablets?|capsules?)\s+(?:(?:in the|at)\s+)?(morning|noon|evening|night)$/);
+          if (!match || !slots.includes(match[2]) || !parseFloat(match[1])) return "";
+          const i = slots.indexOf(match[2]);
+          if (values[i] !== "0") return "";
+          values[i] = match[1];
+        }
+        return values.join("-") === code ? code : "";
+      }
       function formatPrescriptionPrintHtml(html, patient) {
         const text = htmlToPlainText(stripDuplicateDocumentTitle(html, "Prescription"));
         const isDemographicLine = (line) => /^(patient\s*name|patient\s*id|uhid|id|mobile)\s*:/i.test(line);
@@ -5188,6 +5212,8 @@ ${bulletList(advice, "No clear saved information.")}`;
           .filter((line) => !isDemographicLine(line) && !isPrescriptionSectionHeading(line));
         const { medicineItems, adviceLines } = splitPrescriptionLines(lines);
         const dateText = activeRecordCreatedAt ? dateLabel(activeRecordCreatedAt.slice(0, 10)) : dateLabel(localDateKey());
+        const frequencyCodes = medicineItems.map(item => checkedRxFrequency(item.frequency, (item.extra || []).join(" ")));
+        const hasFrequency = frequencyCodes.some(Boolean);
         const medicineRows = medicineItems.map((item, index) => {
           const details = prescriptionLineDetails(item.line);
           const englishLine = prescriptionPrintInstruction(descriptivePrescriptionLine(details, item.line, item.extra || []));
@@ -5198,6 +5224,7 @@ ${bulletList(advice, "No clear saved information.")}`;
             <div class="prescription-item">
               <div class="prescription-number">${index + 1}.</div>
               <div class="prescription-medicine">${escapeHtml(details.medicine)}</div>
+              ${hasFrequency ? `<div class="prescription-frequency">${escapeHtml(frequencyCodes[index])}</div>` : ""}
               <div>
                 <div class="prescription-instruction-block">
                 <div class="prescription-line">${escapeHtml(englishLine)}</div>
@@ -5232,7 +5259,7 @@ ${bulletList(advice, "No clear saved information.")}`;
                 </div>
               </div>
               <div class="prescription-rx-title">Rx / ADVICE</div>
-              ${medicineRows ? `<div class="prescription-list">${medicineRows}</div>` : `<div>${html}</div>`}
+              ${medicineRows ? `<div class="prescription-list${hasFrequency ? " with-frequency" : ""}">${medicineRows}</div>` : `<div>${html}</div>`}
               ${instructionRows ? `<div class="prescription-instructions"><h2>Instructions</h2>${instructionRows}</div>` : ""}
               <div class="prescription-alert">
                 If you develop any rash, breathing difficulty, swelling, severe allergy symptoms, or any unexpected reaction, please contact us immediately or get urgent medical attention.
