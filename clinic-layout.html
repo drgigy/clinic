@@ -2108,6 +2108,7 @@ SOS/as-needed does not imply a dose or tablet count. Preserve the stated dose; i
 For newly prescribed medicines only, append an optional separate line after the bilingual directions: "Rx frequency: CODE". For an exclusively as-needed medicine use SOS. For fixed tablet/capsule counts explicitly dictated at named times, use morning-noon-night or, when evening is specified, morning-noon-evening-night. Use zero for unused slots and retain exact fractions. Write the English directions as individual doses, e.g. "Take 1 tablet in the morning, 1/2 tablet at noon, and 1 tablet at night"; the matching code is 1-1/2-1. Keep duration and food directions. Never infer a count from strength, assign times from frequency alone, or use one code for variable doses, tapers, mixed scheduled/PRN, interval or non-daily regimens. Omit the line when uncertain. Do not use this line in medication histories.
 Before returning, compare every medication instruction against the source and compare English and Malayalam slot by slot. Correct mismatches using ONLY the source. If a translation cannot be made reliably, omit that translation rather than output a conflicting instruction. Do not output a guessed replacement dose.`;
       }
+      const ADD_ON_SUMMARY_RULES = `Write a clinical review, not a transcript. Preserve every distinct clinical fact, number, timing, dose, negation, uncertainty, finding and decision, and distinguish patient reports from clinician assessments. Remove greetings, filler, conversational turns and repetition, not clinical details. Under Review Note write concise clinical prose for interval history and the explicitly stated assessment. Put each investigation, prescription, allergy and advice item under its appropriate heading once; do not repeat the plan in the narrative. Omit unmentioned allergies rather than asserting none. Never infer a diagnosis, unit, test or interpretation for an unlabeled measurement. Put each heading on its own line.`;
       function ambientPrompt(patient, mode = activeAmbientMode) {
         const context = `${clinicalFidelityRules()}
 
@@ -2117,6 +2118,7 @@ ID: ${patient ? patientDisplayId(patient) : ""}
 Mobile: ${patient?.mobile || ""}`;
         if (mode === "addon") {
           return `You are a clinical review add-on assistant helping a doctor create a separate review draft note after an OPD consultation.
+${ADD_ON_SUMMARY_RULES}
 
 Correct spelling and grammar. Keep the original meaning exactly.
 Do not add, infer, assume, or hallucinate clinical information.
@@ -2145,8 +2147,7 @@ Do not create a full visit note. Do not include patient demographics.
 		- organize by test/report name and date when dictated
 		- put each investigation/report as a separate numbered item
 		- under each imaging/report item, place each finding on a separate line
-		- for blood reports, include each value on a separate line with appropriate standard units when units are absent
-		- for common blood values, add conventional units when not dictated, such as Hemoglobin g/dL, platelet count /cmm or lakh/cmm as dictated, WBC /cmm, ESR mm/hr, RBS/FBS/PPBS mg/dL, creatinine mg/dL, sodium/potassium mmol/L, TSH mIU/L, HbA1c %, prolactin ng/mL, vitamin B12 pg/mL, serum iron µg/dL, FSH mIU/mL, testosterone ng/dL
+		- for blood reports, list each value separately with units only when stated
 		- if investigations are advised or ordered, put each investigation as a separate numbered item under Advice / Instructions; do not keep multiple investigations in one paragraph
 	
 	If medicines are newly advised, changed, explicitly continued, or prescribed during the add-on review, use this heading:
@@ -2938,7 +2939,7 @@ The purpose / rest period / fitness details will appear here when dictated.`
         if (!note) throw new Error("Gemini did not return note text.");
         return note;
       }
-      async function requestGeminiText(apiKey, prompt) {
+      async function requestGeminiText(apiKey, prompt, requireComplete = false) {
         const response = await requestGeminiJson(apiKey, {
           contents: [{
             parts: [{ text: `${clinicalFidelityRules()}\n\n${prompt}` }]
@@ -2946,6 +2947,7 @@ The purpose / rest period / fitness details will appear here when dictated.`
         }, "text generation");
         const result = await response.json();
         if (!response.ok) throw new Error(result?.error?.message || "Gemini request failed.");
+        if (requireComplete && result?.candidates?.[0]?.finishReason !== "STOP") throw Error("Formatting response incomplete.");
         const text = (result?.candidates?.[0]?.content?.parts || []).map((part) => part.text || "").join("\n").trim();
         if (!text) throw new Error("Gemini did not return summary text.");
         return text;
@@ -3208,6 +3210,7 @@ The purpose / rest period / fitness details will appear here when dictated.`
         const source = String(text || "").trim();
         if (!source) return source;
         return requestGeminiText(apiKey, `Restructure this add-on clinical review note into clean printable sections.
+${ADD_ON_SUMMARY_RULES}
 
 Use only these headings, in this order. Include the Vitals heading as the first heading every time, even if no vitals were dictated. For all other headings, omit headings with no content:
 
@@ -3226,7 +3229,7 @@ Rules:
 - Under Vitals, always keep one compact line with these fields: "BP: ; Pulse rate: ; Oxygen saturation: ; Height: ; Weight: ; BMI:". Fill only dictated values, for example "BP: 120/80 mmHg; Pulse rate: 78/min; Oxygen saturation: 98%; Height: 170 cm; Weight: 70 kg; BMI: 24.2 kg/m2". If height and weight are both dictated and BMI is not dictated, calculate BMI from height and weight and add it to the same line. Do not guess missing vitals.
 - Move MRI, CT, EEG, NCS, ECG, scan, imaging, blood reports, lab values, and report-review content under Review of Investigations.
 - Under Review of Investigations, number each investigation/report separately.
-- For blood reports, list each value on a separate line and add conventional units when absent, for example Hemoglobin g/dL, ESR mm/hr, RBS/FBS/PPBS mg/dL, HbA1c %, creatinine mg/dL, sodium/potassium mmol/L, TSH mIU/L, prolactin ng/mL, vitamin B12 pg/mL, serum iron µg/dL, FSH mIU/mL, testosterone ng/dL.
+- For blood reports, list each value separately with units only when stated.
 - Move only medicines explicitly prescribed, newly started, changed, stopped, dose-adjusted, or explicitly continued by the doctor under Prescription.
 - Do not move medicines under Prescription merely because the patient says they are taking them, were advised them elsewhere, were asked by another doctor, or mentions them as past/current treatment history.
 - Under Prescription, use a numbered list with one medicine per number.
@@ -3247,7 +3250,53 @@ Rules:
 - Return plain text only. No markdown.
 
 Add-on note to restructure:
-${source}`);
+${source}`, true);
+      }
+      function validateAddOnFormat(text) {
+        const rows = String(text || "").trim().split(/\r?\n/).map(s => s.trim()).filter(Boolean);
+        const seen = new Set();
+        let section = "", hasClinicalContent = false;
+        for (const row of rows) {
+          const heading = addOnSectionName(row);
+          if (heading && !seen.has(heading)) { seen.add(heading); section = heading; continue; }
+          if (!section || heading || /^(?:doctor|patient|caregiver|speaker \d+)\s*:/i.test(row)) throw Error("Incomplete format");
+          if (section !== "Vitals") hasClinicalContent = true;
+        }
+        if (!hasClinicalContent && !(seen.has("Vitals") && rows.slice(1).some(row => /\d/.test(row)))) throw Error("Empty format");
+        return rows.join("\n");
+      }
+      function addOnFormatControls(draft) {
+        const status = $("#recordStatus");
+        status.textContent = draft.formatting ? "Organising Add On draft..." : "Formatting incomplete. Draft retained in this tab. ";
+        $("#medicalNoteText").setAttribute("contenteditable", "false");
+        setRecordSaveControls(false);
+        if (draft.formatting) return;
+        const retry = document.createElement("button");
+        retry.type = "button"; retry.className = "secondary"; retry.textContent = "Retry formatting";
+        retry.onclick = () => formatPendingAddOn(draft);
+        status.append(retry);
+      }
+      async function formatPendingAddOn(draft) {
+        if (!draft.pendingAddOnText || draft.formatting) return;
+        const visible = () => activeRecordView === "draft" && activeRecordId === draft.id;
+        draft.formatting = true;
+        if (visible()) addOnFormatControls(draft);
+        try {
+          const result = validateAddOnFormat(await structureAddOnReviewText(readStore(geminiApiKeyStore, "").trim(), draft.pendingAddOnText));
+          if (draftRecordById(draft.id) !== draft) return;
+          updateDraftContent(draft, result, "addon");
+          delete draft.pendingAddOnText;
+          if (visible()) {
+            showAmbientResult(result);
+            setRecordSaveControls(true);
+            $("#recordStatus").textContent = "Add On draft ready. Review and save.";
+          }
+        } catch {
+          // Keep the original text on this draft; retry does not transcribe again.
+        } finally {
+          draft.formatting = false;
+          if (visible() && draft.pendingAddOnText) addOnFormatControls(draft);
+        }
       }
       async function processAmbientAudio() {
         const apiKey = readStore(geminiApiKeyStore, "").trim();
@@ -3263,31 +3312,23 @@ ${source}`);
           setAmbientButtons();
           const patient = activeRecordPatient();
           const processingMode = activeAmbientMode;
+          const addOnTarget = activeAddOn;
           setAmbientStatus("Preparing audio...");
           const audioBase64 = await blobToBase64(ambientAudioBlob);
           setAmbientStatus("Transcribing audio...");
           const note = await requestAmbientGeminiNote(apiKey, patient, processingMode, audioBase64, ambientAudioBlob.type);
-          if (activeAddOn) {
-            let structuredNote = note;
-            try {
-              setAmbientStatus("Organising add-on note...");
-              structuredNote = await structureAddOnReviewText(apiKey, note);
-            } catch (error) {
-              console.warn("Add On structuring failed", error);
-            }
-            const reviewText = normalizeVitalsInNoteText(autoStructureAddOnReviewText(structuredNote));
-            const reviewDraft = draftRecordById(activeAddOn.draftId) || draftMedicalRecord;
-            if (reviewDraft) updateDraftContent(reviewDraft, reviewText, "addon");
+          if (addOnTarget) {
+            const reviewDraft = draftRecordById(addOnTarget.draftId);
+            if (!reviewDraft) return;
+            reviewDraft.pendingAddOnText = note;
+            updateDraftContent(reviewDraft, note, "addon");
+            if (activeAddOn !== addOnTarget) return;
             activeRecordDirty = true;
             ambientState = "ready";
-            const draftId = reviewDraft?.id || activeAddOn.draftId;
             activeAddOn = null;
             activeAmbientMode = "addon";
-            if (draftId) {
-              openDraftMedicalEntry(draftId);
-              showAmbientResult(reviewText);
-            }
-            $("#recordStatus").textContent = "Add On draft ready. Review and save.";
+            openDraftMedicalEntry(reviewDraft.id);
+            await formatPendingAddOn(reviewDraft);
             return;
           }
           const finalNote = ["prescription", "certificate", "reply"].includes(processingMode) ? note : normalizeVitalsInNoteText(note);
@@ -3403,6 +3444,7 @@ ${source}`);
         activeRecordType = "visit";
         activeRecordDocs = { visit: draft.docs?.visit || draft.noteHtml || (draft.note ? plainTextToHtml(draft.note) : "") };
         if (activeAmbientMode === "summary") activeRecordDocs.visit = formattedTreatmentSummaryHtml(activeRecordDocs.visit);
+        else if (activeAmbientMode === "addon") activeRecordDocs.visit = boldVisitNoteHeadingsHtml(activeRecordDocs.visit);
         else if (!["prescription", "certificate", "reply"].includes(activeAmbientMode)) activeRecordDocs.visit = boldVisitNoteHeadingsHtml(normalizeVitalsInNoteText(activeRecordDocs.visit));
         $("#recordPatientName").textContent = draft.name || patient.name;
         $("#recordPatientId").textContent = `ID: ${draft.patientId || patientDisplayId(patient)}`;
@@ -3416,6 +3458,7 @@ ${source}`);
         $("#medicalNoteText").innerHTML = activeRecordDocs.visit;
         setRecordSaveControls(true);
         setAmbientButtons();
+        if (draft.pendingAddOnText) addOnFormatControls(draft);
         $("#medicalNoteText").focus();
         renderPreviousRecords();
       }
@@ -5968,6 +6011,10 @@ ${bulletList(advice, "No clear saved information.")}`;
           activeRecordDocs = { visit: fallbackDraft.docs?.visit || fallbackDraft.noteHtml || (fallbackDraft.note ? plainTextToHtml(fallbackDraft.note) : "") };
         }
         if (!activeRecordId) return false;
+        if (draftRecordById(activeRecordId)?.pendingAddOnText) {
+          addOnFormatControls(draftRecordById(activeRecordId));
+          return false;
+        }
         if (activeRecordSource === "ambient" && hasDocumentTemplatePlaceholder()) {
           alert("Please dictate or type the document before saving.");
           return false;
